@@ -24,10 +24,10 @@ export default function LoginPage() {
       return;
     }
 
-    void supabase.auth.getUser().then(({ data, error: authError }) => {
+    void supabase.auth.getSession().then(({ data, error: authError }) => {
       if (authError) {
         setError(authError.message);
-      } else if (data.user) {
+      } else if (data.session?.user) {
         router.replace("/dashboard");
       }
     });

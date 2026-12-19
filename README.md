@@ -50,6 +50,10 @@ Abre [http://localhost:3000](http://localhost:3000) e inicia sesión con el usua
 4. En Supabase, agrega el dominio de producción a **Authentication → URL Configuration → Redirect URLs**, con la ruta `/reset-password`.
 5. Despliega y prueba el inicio de sesión y la recuperación de contraseña.
 
+## Instalar en Android
+
+La aplicación incluye un manifiesto web y sus iconos de instalación. Una vez desplegada en Vercel con HTTPS, ábrela en Chrome para Android, inicia sesión y selecciona **⋮ → Instalar aplicación** o **Añadir a pantalla de inicio**. El nombre y el icono de Mi Moto aparecerán como acceso independiente en el teléfono.
+
 ## Qué registra
 
 - Crédito inicial de $13.000.000 COP a 36 meses.
