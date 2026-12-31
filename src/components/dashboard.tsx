@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 import { getSupabaseConfig } from "@/lib/supabase/config";
+import { CREDIT_PLAN, getNextScheduledPayment } from "@/lib/credit-plan";
 import type {
   Database,
   ExpenseCategory,
@@ -126,6 +127,8 @@ export default function Dashboard() {
             user_id: user.id,
             initial_amount: 13_000_000,
             term_months: 36,
+            monthly_payment: CREDIT_PLAN.monthlyPayment,
+            current_balance: CREDIT_PLAN.principal,
           })
           .select()
           .single();
@@ -137,12 +140,12 @@ export default function Dashboard() {
       setCredit(activeCredit);
       setBalanceInput(
         activeCredit.current_balance === null
-          ? ""
+          ? String(activeCredit.initial_amount)
           : String(activeCredit.current_balance),
       );
       setMonthlyPaymentInput(
         activeCredit.monthly_payment === null
-          ? ""
+          ? String(CREDIT_PLAN.monthlyPayment)
           : String(activeCredit.monthly_payment),
       );
 
@@ -210,6 +213,7 @@ export default function Dashboard() {
 
   const totalPaid = payments.reduce((total, payment) => total + payment.amount, 0);
   const totalExpenses = expenses.reduce((total, expense) => total + expense.amount, 0);
+  const nextPayment = getNextScheduledPayment(today, payments);
 
   async function handleSelectMotorcycle(model: MotorcycleModel, price: number) {
     if (!supabase || !motorcycle) {
@@ -451,6 +455,9 @@ export default function Dashboard() {
   const selectedMotorcycle = MOTORCYCLES.find(
     ({ model }) => model === motorcycle?.model,
   );
+  const purchasePriceDifference = selectedMotorcycle
+    ? selectedMotorcycle.price - (credit?.initial_amount ?? CREDIT_PLAN.principal)
+    : null;
 
   return (
     <main className="dashboard-shell">
@@ -529,6 +536,13 @@ export default function Dashboard() {
                   {selectedMotorcycle && (
                     <span>Precio de referencia: {formatMoney(selectedMotorcycle.price)}</span>
                   )}
+                  {purchasePriceDifference !== null && (
+                    <span>
+                      {purchasePriceDifference === 0
+                        ? "El precio coincide con el crédito desembolsado."
+                        : `${formatMoney(Math.abs(purchasePriceDifference))} ${purchasePriceDifference > 0 ? "por encima" : "por debajo"} del crédito desembolsado.`}
+                    </span>
+                  )}
                 </div>
                 <label className="model-select">
                   <span>{motorcycle?.model ? "Cambiar modelo" : "Elegir modelo"}</span>
@@ -555,13 +569,14 @@ export default function Dashboard() {
 
               <section aria-label="Resumen financiero" className="stats-grid">
                 <article className="stat-card">
-                  <span>Abonado al crédito</span>
+                  <span>Pagos registrados</span>
                   <strong>{formatMoney(totalPaid)}</strong>
                 </article>
                 <article className="stat-card">
                   <span>Saldo pendiente</span>
-                  <strong>{credit?.current_balance === null ? "Por actualizar" : formatMoney(credit?.current_balance ?? 0)}</strong>
+                  <strong>{formatMoney(credit?.current_balance ?? credit?.initial_amount ?? CREDIT_PLAN.principal)}</strong>
                   {credit?.balance_updated_at && <small>Actualizado {formatDate(credit.balance_updated_at)}</small>}
+                  {credit?.current_balance === null && <small>Saldo inicial; confirma el saldo con la entidad</small>}
                 </article>
                 <article className="stat-card">
                   <span>Gastos registrados</span>
@@ -569,10 +584,23 @@ export default function Dashboard() {
                 </article>
               </section>
 
+              <section aria-label="Próximo pago del crédito" className="next-payment-card">
+                <div>
+                  <p className="eyebrow">{nextPayment ? "PRÓXIMO PAGO DEL CRÉDITO" : "CRÉDITO AL DÍA"}</p>
+                  <strong>{nextPayment ? formatMoney(nextPayment.amount) : "Plan completado"}</strong>
+                  <span>
+                    {nextPayment
+                      ? `${nextPayment.period === 0 ? "Primer cobro (solo intereses)" : "Vence"} · ${formatDate(nextPayment.dueOn)}`
+                      : "Todos los pagos del plan aparecen registrados."}
+                  </span>
+                </div>
+                <span className="due-day-badge">Día {CREDIT_PLAN.dueDay} de cada mes</span>
+              </section>
+
               <p className="summary-credit">
-                Crédito inicial: {formatMoney(credit?.initial_amount ?? 13_000_000)}
+                Crédito desembolsado: {formatMoney(credit?.initial_amount ?? CREDIT_PLAN.principal)}
                 <span>·</span>
-                Plazo: {credit?.term_months ?? 36} meses
+                Plazo: {credit?.term_months ?? CREDIT_PLAN.termMonths} meses
               </p>
             </div>
           ) : activeSection === "credito" ? (
@@ -582,9 +610,31 @@ export default function Dashboard() {
                 <span className="panel-badge">{credit?.term_months ?? 36} meses</span>
               </div>
               <div className="credit-overview">
-                <div><span>Monto inicial</span><strong>{formatMoney(credit?.initial_amount ?? 13_000_000)}</strong></div>
-                <div><span>Cuota mensual</span><strong>{credit?.monthly_payment ? formatMoney(credit.monthly_payment) : "Pendiente"}</strong></div>
+                <div><span>Crédito desembolsado</span><strong>{formatMoney(credit?.initial_amount ?? CREDIT_PLAN.principal)}</strong></div>
+                <div><span>Cuota mensual</span><strong>{formatMoney(credit?.monthly_payment ?? CREDIT_PLAN.monthlyPayment)}</strong></div>
               </div>
+              <section aria-label="Detalle del plan de pagos" className="credit-plan-card">
+                <div className="credit-plan-heading">
+                  <div>
+                    <p className="eyebrow">PLAN DE PAGOS CONFIRMADO</p>
+                    <strong>Pagas el día {CREDIT_PLAN.dueDay} de cada mes</strong>
+                  </div>
+                  <span>{CREDIT_PLAN.termMonths} cuotas mensuales</span>
+                </div>
+                <p className="first-payment-note">
+                  El primer cobro fue de <strong>{formatMoney(CREDIT_PLAN.firstPaymentAmount)}</strong> el{" "}
+                  {formatDate(CREDIT_PLAN.firstPaymentDate)}. Corresponde a intereses del primer periodo y no reduce el capital.
+                </p>
+                <div className="plan-totals">
+                  <div><span>Total proyectado a pagar</span><strong>{formatMoney(CREDIT_PLAN.totalPayments)}</strong></div>
+                  <div><span>Intereses del plan</span><strong>{formatMoney(CREDIT_PLAN.totalInterest)}</strong></div>
+                  <div><span>Seguro de vida deudores</span><strong>{formatMoney(CREDIT_PLAN.totalInsurance)}</strong></div>
+                  <div><span>Aportes</span><strong>{formatMoney(CREDIT_PLAN.totalContributions)}</strong></div>
+                </div>
+                <p className="helper-text">
+                  La cuota ordinaria es de {formatMoney(CREDIT_PLAN.monthlyPayment)}; la última queda en {formatMoney(CREDIT_PLAN.finalPayment)}. El seguro varía según el saldo. Verifica cualquier cambio con la entidad financiera.
+                </p>
+              </section>
               <form className="stack-form balance-form" onSubmit={handleCreditSettingsSubmit}>
                 <div className="form-section-label">Actualizar información del crédito</div>
                 <div className="form-row">
@@ -593,7 +643,7 @@ export default function Dashboard() {
                     <div className="input-prefix"><span>$</span><input id="balance" inputMode="numeric" min="0" onChange={(event) => setBalanceInput(event.target.value)} placeholder="Ej. 11.800.000" required step="1" type="number" value={balanceInput} /></div>
                   </div>
                   <div className="field">
-                    <label htmlFor="monthly-payment">Cuota mensual <span>(opcional)</span></label>
+                    <label htmlFor="monthly-payment">Cuota mensual</label>
                     <div className="input-prefix"><span>$</span><input id="monthly-payment" inputMode="numeric" min="1" onChange={(event) => setMonthlyPaymentInput(event.target.value)} placeholder="Aún no lo recuerdo" step="1" type="number" value={monthlyPaymentInput} /></div>
                   </div>
                 </div>
@@ -604,23 +654,24 @@ export default function Dashboard() {
               </form>
 
               <div className="divider" />
-              <h3 className="form-section-label">Registrar un abono</h3>
+              <h3 className="form-section-label">Registrar pago al crédito</h3>
               <form className="stack-form" onSubmit={handlePaymentSubmit}>
                 <div className="form-row">
-                  <div className="field"><label htmlFor="payment-amount">Valor</label><div className="input-prefix"><span>$</span><input id="payment-amount" inputMode="numeric" min="1" name="amount" placeholder="Ej. 450.000" required step="1" type="number" /></div></div>
+                  <div className="field"><label htmlFor="payment-amount">Total debitado</label><div className="input-prefix"><span>$</span><input id="payment-amount" inputMode="numeric" min="1" name="amount" placeholder="Ej. 524.763" required step="1" type="number" /></div></div>
                   <div className="field"><label htmlFor="payment-date">Fecha</label><input id="payment-date" max={today || undefined} name="paid_on" onChange={(event) => setPaymentDate(event.target.value)} required type="date" value={paymentDate} /></div>
                 </div>
                 <div className="field"><label htmlFor="payment-note">Nota <span>(opcional)</span></label><input id="payment-note" maxLength={160} name="note" placeholder="Ej. Cuota de diciembre" type="text" /></div>
-                <button className="button button-primary" disabled={busy} type="submit">{busy ? "Guardando..." : "Guardar abono"}</button>
+                <p className="helper-text">Incluye la cuota, el seguro y los aportes; no registres solo el abono a capital.</p>
+                <button className="button button-primary" disabled={busy} type="submit">{busy ? "Guardando..." : "Guardar pago"}</button>
               </form>
 
               <div className="history-block">
-                <div className="history-title"><h3>Abonos</h3><span>{payments.length}</span></div>
-                {payments.length === 0 ? <p className="empty-copy">Aún no hay abonos.</p> : (
+                <div className="history-title"><h3>Pagos registrados</h3><span>{payments.length}</span></div>
+                {payments.length === 0 ? <p className="empty-copy">Aún no hay pagos registrados.</p> : (
                   <ul className="record-list">
                     {payments.slice(0, 5).map((payment) => (
                       <li className="record-item" key={payment.id}>
-                        <span className="record-description"><strong>{payment.note || "Abono al crédito"}</strong><small>{formatDate(payment.paid_on)}</small></span>
+                        <span className="record-description"><strong>{payment.note || "Pago del crédito"}</strong><small>{formatDate(payment.paid_on)}</small></span>
                         <span className="record-amount">{formatMoney(payment.amount)}</span>
                         <button aria-label={`Eliminar abono de ${formatMoney(payment.amount)}`} className="delete-record" disabled={busy} onClick={() => void deletePayment(payment)} type="button">×</button>
                       </li>

@@ -57,8 +57,10 @@ La aplicación incluye un manifiesto web y sus iconos de instalación. Una vez d
 ## Qué registra
 
 - Crédito inicial de $13.000.000 COP a 36 meses.
+- Plan de pagos confirmado: primer cobro de $43.615 COP el 5 de enero de 2027 (solo intereses), cuotas de $524.763 COP el día 5 y última cuota de $524.759 COP.
+- Proyección total del crédito de $18.935.079 COP, incluidos $4.484.510 COP de intereses, $190.569 COP de seguro y $1.260.000 COP de aportes.
 - Abonos con fecha y nota opcional.
-- Saldo pendiente y cuota mensual cuando tengas el valor confirmado por la entidad financiera.
+- Próximo vencimiento según el plan y los pagos que registres. El saldo pendiente se actualiza manualmente con el valor que informe la entidad financiera.
 - Elección entre V-Strom 160 ($13.500.000) y DR160X ($13.000.000).
 - Gastos de gasolina, aceite, revisiones de garantía, mantenimiento, repuestos y otros, con fecha y kilometraje opcional.
 
